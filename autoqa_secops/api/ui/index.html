@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoQA + SecOps Agent</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: #1a1d27;
+      border-bottom: 1px solid #2d3148;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header .logo { font-size: 22px; font-weight: 700; color: #7c6af7; }
+    header .sub  { font-size: 13px; color: #64748b; }
+
+    /* ── Layout ── */
+    .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+    /* ── Scan form ── */
+    .card {
+      background: #1a1d27;
+      border: 1px solid #2d3148;
+      border-radius: 12px;
+      padding: 28px;
+      margin-bottom: 28px;
+    }
+    .card h2 { font-size: 16px; font-weight: 600; margin-bottom: 20px; color: #a5b4fc; }
+
+    .form-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 200px; }
+    .form-group label { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: .05em; }
+
+    input[type="text"], select {
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 8px;
+      color: #e2e8f0;
+      padding: 10px 14px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color .2s;
+    }
+    input[type="text"]:focus, select:focus { border-color: #7c6af7; }
+    input[type="text"]::placeholder { color: #475569; }
+
+    .btn {
+      padding: 10px 24px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-primary { background: #7c6af7; color: #fff; }
+    .btn-primary:hover { opacity: .88; }
+    .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+    .btn-sm { padding: 6px 14px; font-size: 12px; }
+    .btn-ghost { background: transparent; border: 1px solid #2d3148; color: #94a3b8; }
+    .btn-ghost:hover { border-color: #7c6af7; color: #a5b4fc; }
+
+    /* ── Sessions table ── */
+    .sessions-header {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;
+    }
+    .sessions-header h2 { font-size: 16px; font-weight: 600; color: #a5b4fc; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; padding: 10px 14px; color: #64748b; font-weight: 500;
+         border-bottom: 1px solid #2d3148; text-transform: uppercase; font-size: 11px; letter-spacing: .05em; }
+    td { padding: 12px 14px; border-bottom: 1px solid #1e2235; vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #1e2235; }
+
+    .badge {
+      display: inline-block; padding: 3px 10px; border-radius: 20px;
+      font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+    }
+    .badge-pending  { background: #1e293b; color: #94a3b8; }
+    .badge-running  { background: #1e3a5f; color: #60a5fa; }
+    .badge-completed{ background: #14532d; color: #4ade80; }
+    .badge-failed   { background: #450a0a; color: #f87171; }
+
+    .target-cell { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cbd5e1; }
+    .type-pill {
+      display: inline-block; padding: 2px 8px; border-radius: 4px;
+      font-size: 11px; background: #1e2235; color: #7c6af7; border: 1px solid #2d3148;
+    }
+
+    /* ── Spinner ── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      display: inline-block; width: 14px; height: 14px;
+      border: 2px solid #1e3a5f; border-top-color: #60a5fa;
+      border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 6px;
+    }
+
+    /* ── Modal ── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.7); z-index: 100; align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: #1a1d27; border: 1px solid #2d3148; border-radius: 14px;
+      width: 90%; max-width: 860px; max-height: 85vh; display: flex; flex-direction: column;
+    }
+    .modal-header {
+      padding: 20px 24px; border-bottom: 1px solid #2d3148;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-header h3 { font-size: 15px; font-weight: 600; }
+    .modal-close { background: none; border: none; color: #64748b; font-size: 20px; cursor: pointer; line-height: 1; }
+    .modal-close:hover { color: #e2e8f0; }
+    .modal-body { padding: 20px 24px; overflow-y: auto; flex: 1; }
+
+    /* ── Summary stats ── */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .stat-box { background: #0f1117; border: 1px solid #2d3148; border-radius: 8px; padding: 14px; text-align: center; }
+    .stat-box .num { font-size: 26px; font-weight: 700; }
+    .stat-box .lbl { font-size: 11px; color: #64748b; margin-top: 4px; text-transform: uppercase; }
+    .num-critical { color: #f87171; }
+    .num-high     { color: #fb923c; }
+    .num-medium   { color: #facc15; }
+    .num-low      { color: #4ade80; }
+    .num-info     { color: #94a3b8; }
+    .num-total    { color: #a5b4fc; }
+
+    /* ── Finding cards ── */
+    .finding-card {
+      background: #0f1117; border: 1px solid #2d3148; border-radius: 8px;
+      padding: 14px 16px; margin-bottom: 10px;
+    }
+    .finding-card:hover { border-color: #3d4268; }
+    .finding-top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .finding-title { font-size: 14px; font-weight: 600; flex: 1; }
+    .finding-desc { font-size: 13px; color: #94a3b8; margin-bottom: 8px; }
+    .finding-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+    .meta-tag {
+      font-size: 11px; padding: 2px 8px; border-radius: 4px;
+      background: #1e2235; color: #64748b; border: 1px solid #2d3148;
+    }
+
+    .sev-critical { color: #f87171; }
+    .sev-high     { color: #fb923c; }
+    .sev-medium   { color: #facc15; }
+    .sev-low      { color: #4ade80; }
+    .sev-info     { color: #94a3b8; }
+
+    .autofix-badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 4px;
+      background: #14532d; color: #4ade80; border: 1px solid #166534;
+    }
+
+    /* ── Evidence toggle ── */
+    details summary { font-size: 12px; color: #64748b; cursor: pointer; margin-top: 6px; }
+    details summary:hover { color: #a5b4fc; }
+    details pre {
+      margin-top: 8px; background: #0a0c14; border: 1px solid #2d3148;
+      border-radius: 6px; padding: 10px; font-size: 11px; color: #94a3b8;
+      overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+    }
+
+    /* ── Empty state ── */
+    .empty { text-align: center; padding: 48px 0; color: #475569; }
+    .empty .icon { font-size: 40px; margin-bottom: 12px; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 24px; right: 24px; z-index: 200;
+      background: #1a1d27; border: 1px solid #2d3148; border-radius: 8px;
+      padding: 12px 20px; font-size: 13px; color: #e2e8f0;
+      transform: translateY(80px); opacity: 0; transition: all .3s;
+    }
+    #toast.show { transform: translateY(0); opacity: 1; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🛡 AutoQA + SecOps</div>
+  <div class="sub">Autonomous security &amp; QA testing agent</div>
+</header>
+
+<div class="container">
+
+  <!-- Scan form -->
+  <div class="card">
+    <h2>New Scan</h2>
+    <div class="form-row">
+      <div class="form-group" style="flex:3">
+        <label>Target</label>
+        <input type="text" id="target" placeholder="https://example.com  or  /path/to/repo" />
+      </div>
+      <div class="form-group" style="flex:1">
+        <label>Type</label>
+        <select id="targetType">
+          <option value="url">URL</option>
+          <option value="repository">Repository</option>
+          <option value="api_docs">API Docs</option>
+        </select>
+      </div>
+      <div class="form-group" style="flex:0; justify-content:flex-end; padding-top:22px">
+        <button class="btn btn-primary" id="scanBtn" onclick="startScan()">Run Scan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sessions -->
+  <div class="card">
+    <div class="sessions-header">
+      <h2>Scan History</h2>
+      <button class="btn btn-ghost btn-sm" onclick="loadSessions()">↻ Refresh</button>
+    </div>
+    <div id="sessionsContainer">
+      <div class="empty"><div class="icon">🔍</div>No scans yet. Enter a target above to get started.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Report modal -->
+<div class="modal-overlay" id="reportModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modalTitle">Scan Report</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = '/api';
+let pollTimers = {};
+
+// ── Scan ──────────────────────────────────────────────────────────────────
+async function startScan() {
+  const target = document.getElementById('target').value.trim();
+  if (!target) { showToast('Please enter a target.'); return; }
+
+  const btn = document.getElementById('scanBtn');
+  btn.disabled = true;
+  btn.textContent = 'Starting…';
+
+  try {
+    const res = await fetch(`${API}/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        target,
+        target_type: document.getElementById('targetType').value,
+      }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const data = await res.json();
+    showToast('Scan started ✓');
+    document.getElementById('target').value = '';
+    loadSessions();
+    pollSession(data.session_id);
+  } catch (e) {
+    showToast('Error: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Run Scan';
+  }
+}
+
+// ── Poll ──────────────────────────────────────────────────────────────────
+function pollSession(id) {
+  if (pollTimers[id]) return;
+  pollTimers[id] = setInterval(async () => {
+    const res = await fetch(`${API}/sessions/${id}`);
+    if (!res.ok) { clearInterval(pollTimers[id]); return; }
+    const data = await res.json();
+    updateRow(data);
+    if (data.status === 'completed' || data.status === 'failed') {
+      clearInterval(pollTimers[id]);
+      delete pollTimers[id];
+      loadSessions();
+    }
+  }, 2000);
+}
+
+// ── Load sessions ─────────────────────────────────────────────────────────
+async function loadSessions() {
+  const res = await fetch(`${API}/sessions`);
+  if (!res.ok) return;
+  const sessions = await res.json();
+  renderSessions(sessions);
+  sessions.forEach(s => {
+    if (s.status === 'running' || s.status === 'pending') pollSession(s.session_id);
+  });
+}
+
+function renderSessions(sessions) {
+  const el = document.getElementById('sessionsContainer');
+  if (!sessions.length) {
+    el.innerHTML = '<div class="empty"><div class="icon">🔍</div>No scans yet. Enter a target above to get started.</div>';
+    return;
+  }
+  const rows = [...sessions].reverse().map(s => `
+    <tr id="row-${s.session_id}">
+      <td class="target-cell" title="${esc(s.target)}">${esc(s.target)}</td>
+      <td><span class="type-pill">${esc(s.target_type)}</span></td>
+      <td>${statusBadge(s.status)}</td>
+      <td>${s.finding_count > 0 ? `<b style="color:#a5b4fc">${s.finding_count}</b>` : '—'}</td>
+      <td>
+        ${s.status === 'completed'
+          ? `<button class="btn btn-ghost btn-sm" onclick="viewReport('${s.session_id}','${esc(s.target)}')">View Report</button>`
+          : s.status === 'failed'
+          ? '<span style="color:#f87171;font-size:12px">Failed</span>'
+          : '<span class="spinner"></span><span style="font-size:12px;color:#60a5fa">Running…</span>'
+        }
+      </td>
+    </tr>
+  `).join('');
+  el.innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Target</th><th>Type</th><th>Status</th><th>Findings</th><th>Action</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function updateRow(s) {
+  const row = document.getElementById(`row-${s.session_id}`);
+  if (!row) { loadSessions(); return; }
+  row.cells[2].innerHTML = statusBadge(s.status);
+  row.cells[3].innerHTML = s.finding_count > 0 ? `<b style="color:#a5b4fc">${s.finding_count}</b>` : '—';
+  if (s.status === 'completed') {
+    row.cells[4].innerHTML = `<button class="btn btn-ghost btn-sm" onclick="viewReport('${s.session_id}','${esc(s.target)}')">View Report</button>`;
+  } else if (s.status === 'failed') {
+    row.cells[4].innerHTML = '<span style="color:#f87171;font-size:12px">Failed</span>';
+  }
+}
+
+function statusBadge(status) {
+  const map = { pending:'badge-pending', running:'badge-running', completed:'badge-completed', failed:'badge-failed' };
+  return `<span class="badge ${map[status] || 'badge-pending'}">${status}</span>`;
+}
+
+// ── Report modal ──────────────────────────────────────────────────────────
+async function viewReport(id, target) {
+  document.getElementById('modalTitle').textContent = `Report — ${target}`;
+  document.getElementById('modalBody').innerHTML = '<div style="text-align:center;padding:40px;color:#64748b"><span class="spinner"></span> Loading…</div>';
+  document.getElementById('reportModal').classList.add('open');
+
+  const res = await fetch(`${API}/sessions/${id}/report`);
+  if (!res.ok) {
+    document.getElementById('modalBody').innerHTML = '<div style="color:#f87171;padding:20px">Report not available.</div>';
+    return;
+  }
+  const report = await res.json();
+  renderReport(report);
+}
+
+function renderReport(report) {
+  const sev = report.summary?.per_severity || {};
+  const total = report.summary?.total || 0;
+
+  const stats = `
+    <div class="stats-grid">
+      <div class="stat-box"><div class="num num-total">${total}</div><div class="lbl">Total</div></div>
+      <div class="stat-box"><div class="num num-critical">${sev.critical||0}</div><div class="lbl">Critical</div></div>
+      <div class="stat-box"><div class="num num-high">${sev.high||0}</div><div class="lbl">High</div></div>
+      <div class="stat-box"><div class="num num-medium">${sev.medium||0}</div><div class="lbl">Medium</div></div>
+      <div class="stat-box"><div class="num num-low">${sev.low||0}</div><div class="lbl">Low</div></div>
+      <div class="stat-box"><div class="num num-info">${sev.info||0}</div><div class="lbl">Info</div></div>
+    </div>`;
+
+  const findings = (report.findings || []).map(f => {
+    const autofix = f.evidence?.autofix_available
+      ? '<span class="autofix-badge">✓ AutoFix available</span>' : '';
+    return `
+      <div class="finding-card">
+        <div class="finding-top">
+          <span class="sev-${f.severity} badge" style="background:transparent;padding:0;font-size:13px">▲ ${f.severity.toUpperCase()}</span>
+          <span class="finding-title">${esc(f.title)}</span>
+          ${autofix}
+        </div>
+        <div class="finding-desc">${esc(f.description)}</div>
+        <div class="finding-meta">
+          <span class="meta-tag">📦 ${esc(f.category)}</span>
+          <span class="meta-tag">🤖 ${esc(f.source_agent)}</span>
+          <span class="meta-tag">📍 ${esc(f.affected_component)}</span>
+        </div>
+        <details>
+          <summary>Evidence</summary>
+          <pre>${esc(JSON.stringify(f.evidence, null, 2))}</pre>
+        </details>
+      </div>`;
+  }).join('');
+
+  document.getElementById('modalBody').innerHTML = stats + (
+    findings || '<div class="empty"><div class="icon">✅</div>No findings — looking clean!</div>'
+  );
+}
+
+function closeModal() {
+  document.getElementById('reportModal').classList.remove('open');
+}
+
+// Close modal on overlay click
+document.getElementById('reportModal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+// ── Toast ─────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────
+loadSessions();
+
+// Allow Enter key to submit
+document.getElementById('target').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startScan();
+});
+</script>
+</body>
+</html>
